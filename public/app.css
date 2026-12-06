@@ -1088,12 +1088,6 @@ textarea.input.ta {
   font-size: 15px;
 }
 
-.login-kind .seg-btn {
-  flex: 1;
-  height: 38px;
-  font-size: 14px;
-}
-
 .login-err {
   color: var(--danger);
   min-height: 18px;
