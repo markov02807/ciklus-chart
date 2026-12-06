@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+.DS_Store
+
+# Lični fajlovi (crteži, rezervne kopije) i podešavanja Claude-a
+licno/
+.claude/

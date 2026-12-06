@@ -1,0 +1,19 @@
+{
+  "name": "ciklus-chart",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jednostavan chart za analizu ciklusa (BTC, BTC/zlato, S&P 500, srebro, zlato, DXY) · Simple cycle-analysis chart",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "history": "node scripts/fetch-bitfinex.mjs",
+    "markets": "node scripts/fetch-markets.mjs",
+    "vendor": "node scripts/copy-vendor.mjs"
+  },
+  "devDependencies": {
+    "lightweight-charts": "^5.3.0",
+    "wrangler": "^4.171.0"
+  }
+}
