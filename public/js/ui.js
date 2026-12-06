@@ -1533,7 +1533,8 @@ export class UI {
       err,
       swap,
       ext,
-      note
+      note,
+      el('a', { class: 'privacy-link', href: '/privatnost', target: '_blank', rel: 'noopener' }, t('privacy'))
     );
     setMode('login');
     if (errorCode) err.textContent = this.authError({ code: errorCode });

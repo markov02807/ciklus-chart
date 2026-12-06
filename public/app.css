@@ -1121,6 +1121,11 @@ textarea.input.ta {
   color: var(--text);
 }
 
+.privacy-link {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .ext-login {
   display: flex;
   flex-direction: column;
