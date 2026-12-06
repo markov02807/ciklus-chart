@@ -1447,25 +1447,49 @@ export class UI {
   showLogin(onSuccess) {
     this.loginOpen = true;
     let mode = 'login';
+    let kind = 'email'; // registracija: mejlom ili korisničkim imenom
     const name = el('input', { type: 'text', class: 'input', name: 'username', placeholder: t('username'), 'aria-label': t('username'), autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', minlength: '3', maxlength: '100', required: true, value: this.app.api.username });
     const pass = el('input', { type: 'password', class: 'input', name: 'password', placeholder: t('password'), 'aria-label': t('password'), required: true });
     const sub = el('p', {});
     const err = el('div', { class: 'login-err', role: 'alert' });
     const btn = el('button', { class: 'btn primary', type: 'submit' });
-    const note = el('div', { class: 'hint' }, t('registerNote'));
-    const swap = el('button', { class: 'link-btn', type: 'button', onclick: () => setMode(mode === 'login' ? 'register' : 'login') });
+    const note = el('div', { class: 'hint' });
+    const swap = el('button', { type: 'button', onclick: () => { setMode(mode === 'login' ? 'register' : 'login'); name.focus(); } });
+    const kinds = ['email', 'name'].map((k) => el('button', { type: 'button', class: 'seg-btn', onclick: () => { setKind(k); name.focus(); } }, t(k === 'email' ? 'byEmail' : 'byName')));
+    const kindSeg = el('div', { class: 'seg login-kind', role: 'group', 'aria-label': t('registerBy') }, ...kinds);
     const wrap = el('div', { class: 'login-screen' });
+    const setKind = (k) => {
+      kind = k;
+      const reg = mode === 'register';
+      const mail = reg && k === 'email';
+      kinds.forEach((b, i) => {
+        const on = (i === 0) === (k === 'email');
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      const label = t(!reg ? 'username' : mail ? 'emailField' : 'nameField');
+      name.placeholder = label;
+      name.setAttribute('aria-label', label);
+      name.inputMode = mail ? 'email' : 'text';
+      name.autocomplete = mail ? 'email' : 'username';
+      // Ime iz prethodne prijave ne sme da ostane u polju za mejl (i obrnuto)
+      if (reg && name.value.includes('@') !== mail) name.value = '';
+      note.textContent = t(mail ? 'registerNoteEmail' : 'registerNote');
+      err.textContent = '';
+    };
     const setMode = (m) => {
       mode = m;
       const reg = m === 'register';
       sub.textContent = t(reg ? 'registerSub' : 'loginSub');
       btn.textContent = t(reg ? 'registerBtn' : 'loginBtn');
       swap.textContent = t(reg ? 'toLogin' : 'toRegister');
+      swap.className = reg ? 'link-btn' : 'btn';
       note.classList.toggle('hidden', !reg);
+      kindSeg.classList.toggle('hidden', !reg);
       pass.autocomplete = reg ? 'new-password' : 'current-password';
       pass.minLength = reg ? 8 : 0;
       pass.placeholder = t(reg ? 'passwordNew' : 'password');
-      err.textContent = '';
+      setKind(kind);
     };
     const form = el(
       'form',
@@ -1474,8 +1498,9 @@ export class UI {
         onsubmit: async (e) => {
           e.preventDefault();
           const username = name.value.trim();
-          if (!NAME_RE.test(username.normalize('NFC'))) {
-            err.textContent = t('badUsername');
+          const wrongKind = mode === 'register' && username.includes('@') !== (kind === 'email');
+          if (wrongKind || !NAME_RE.test(username.normalize('NFC'))) {
+            err.textContent = t(mode === 'login' ? 'badUsername' : kind === 'email' ? 'badEmail' : 'badName');
             name.focus();
             return;
           }
@@ -1497,6 +1522,7 @@ export class UI {
       el('div', { class: 'login-logo', html: '<svg viewBox="0 0 28 28" width="40" height="40"><path d="M4 20l6-7 5 4 9-11" fill="none" stroke="#2962ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
       el('h1', {}, t('loginTitle')),
       sub,
+      kindSeg,
       name,
       withReveal(pass),
       btn,
