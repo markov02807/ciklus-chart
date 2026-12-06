@@ -3,6 +3,7 @@
 import { SYMBOLS, SYMBOL_ORDER, TFS, INTRADAY, clearPriceCache } from './data.js';
 import { LINE_TYPES, ARROWS, normalizeDrawing, displayText } from './drawings.js';
 import { PRESETS } from './store.js';
+import { NAME_RE } from './api.js';
 import { TF_LABEL } from './chart.js';
 import { t, setLang } from './i18n.js';
 import { el, clone, clamp, rgba, luminance, downloadFile, dateParts, pad2 } from './util.js';
@@ -139,6 +140,22 @@ const PALETTE = [
 const FONT_SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 40];
 
 // ---------- Mali gradivni elementi formi ----------
+// Polje za lozinku sa dugmetom (oko) koje prikazuje ili sakriva ono što je upisano
+function withReveal(input) {
+  const btn = el('button', { type: 'button', class: 'reveal-btn' });
+  const show = (on) => {
+    input.type = on ? 'text' : 'password';
+    btn.innerHTML = icon(on ? 'eyeOff' : 'eye', 20);
+    btn.title = t(on ? 'hidePassword' : 'showPassword');
+    btn.setAttribute('aria-label', btn.title);
+  };
+  btn.addEventListener('mousedown', (e) => e.preventDefault()); // kursor ostaje u polju
+  btn.addEventListener('click', () => show(input.type === 'password'));
+  for (const [k, v] of [['autocapitalize', 'none'], ['autocorrect', 'off'], ['spellcheck', 'false']]) input.setAttribute(k, v);
+  show(false);
+  return el('div', { class: 'pass-wrap' }, input, btn);
+}
+
 function row(label, ...controls) {
   return el('div', { class: 'row' }, el('div', { class: 'row-label' }, label), el('div', { class: 'row-ctl' }, controls));
 }
@@ -1312,13 +1329,13 @@ export class UI {
       el('div', {}, t('signedInAs') + ' ', el('b', {}, api.username)),
       el('div', { class: 'btn-col' }, el('button', { type: 'button', class: 'btn', onclick: logout }, t('logout'))),
       el('div', { class: 'section-title' }, t('changePassword')),
-      passForm([oldP, newP], '', t('changePassword'), async () => {
+      passForm([withReveal(oldP), withReveal(newP)], '', t('changePassword'), async () => {
         await api.changePassword(oldP.value, newP.value);
         this.toast(t('passwordChanged'));
       }),
       el('div', { class: 'section-title' }, t('deleteAccount')),
       el('div', { class: 'hint' }, t('deleteAccountHint')),
-      passForm([delP], 'danger', t('deleteAccount'), async () => {
+      passForm([withReveal(delP)], 'danger', t('deleteAccount'), async () => {
         if (!confirm(t('deleteAccountConfirm', { name: api.username }))) return;
         await api.deleteAccount(delP.value);
         store.close(true);
@@ -1430,7 +1447,7 @@ export class UI {
   showLogin(onSuccess) {
     this.loginOpen = true;
     let mode = 'login';
-    const name = el('input', { type: 'text', class: 'input', name: 'username', placeholder: t('username'), 'aria-label': t('username'), autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', minlength: '3', maxlength: '24', required: true, value: this.app.api.username });
+    const name = el('input', { type: 'text', class: 'input', name: 'username', placeholder: t('username'), 'aria-label': t('username'), autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', minlength: '3', maxlength: '100', required: true, value: this.app.api.username });
     const pass = el('input', { type: 'password', class: 'input', name: 'password', placeholder: t('password'), 'aria-label': t('password'), required: true });
     const sub = el('p', {});
     const err = el('div', { class: 'login-err', role: 'alert' });
@@ -1457,7 +1474,7 @@ export class UI {
         onsubmit: async (e) => {
           e.preventDefault();
           const username = name.value.trim();
-          if (!/^[\p{L}\p{N}_.-]{3,24}$/u.test(username.normalize('NFC'))) {
+          if (!NAME_RE.test(username.normalize('NFC'))) {
             err.textContent = t('badUsername');
             name.focus();
             return;
@@ -1481,7 +1498,7 @@ export class UI {
       el('h1', {}, t('loginTitle')),
       sub,
       name,
-      pass,
+      withReveal(pass),
       btn,
       err,
       swap,

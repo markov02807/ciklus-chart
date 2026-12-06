@@ -4,9 +4,9 @@ Jednostavan grafikon u stilu TradingView-a za analizu ciklusa: BTC, BTC/zlato, S
 
 **Otvori aplikaciju: https://ciklus-chart.ciklus-chart.workers.dev**
 
-Napravi besplatan nalog (korisničko ime i lozinka, bez mejla) i crtaj. Grafikoni kreću prazni, a tvoje crteže vidiš samo ti. Isti su na svakom uređaju na kom se prijaviš.
+Napravi besplatan nalog (korisničko ime ili mejl, i lozinka) i crtaj. Grafikoni kreću prazni, a tvoje crteže vidiš samo ti. Isti su na svakom uređaju na kom se prijaviš.
 
-- **Lozinka:** zapamti je. Mejl se ne traži, pa zaboravljena lozinka ne može da se vrati.
+- **Lozinka:** zapamti je. Mejl služi samo za prijavu i na njega se ništa ne šalje, pa zaboravljena lozinka ne može da se vrati.
 - **Rezervna kopija:** Podešavanja → Podaci → „Izvezi crteže (JSON)“. Isti fajl može da se uveze u drugi nalog.
 - **Promena lozinke i brisanje naloga:** Podešavanja → Nalog. Brisanje naloga briše i sve crteže.
 
@@ -208,7 +208,7 @@ Cene pripadaju svojim izvorima i služe samo za lični prikaz. Aplikacija je ala
 
 **Ciklus Chart** is a simple TradingView-style chart for cycle analysis: BTC, BTC/gold, S&P 500, silver, gold and DXY.
 
-**Use it:** open https://ciklus-chart.ciklus-chart.workers.dev, create a free account (username and password, no email) and start drawing. Charts start empty and only you see your drawings. Passwords cannot be recovered, so remember yours.
+**Use it:** open https://ciklus-chart.ciklus-chart.workers.dev, create a free account (username or email, and a password) and start drawing. Charts start empty and only you see your drawings. Passwords cannot be recovered, so remember yours.
 
 **Daily S&P 500 (optional):** the data is copyrighted, so everyone uses their own free key from https://fredaccount.stlouisfed.org. Enter it in Settings → Data. Without a key, S&P 500 shows monthly data only (since 1871).
 

@@ -1094,6 +1094,33 @@ textarea.input.ta {
   font-size: 13px;
 }
 
+.pass-wrap {
+  position: relative;
+  display: flex;
+}
+
+.pass-wrap .input {
+  flex: 1;
+  padding-right: 44px;
+}
+
+.reveal-btn {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.reveal-btn:hover {
+  color: var(--text);
+}
+
 .link-btn {
   border: 0;
   background: none;

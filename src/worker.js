@@ -82,13 +82,15 @@ async function ensureTables(env) {
 // Lozinka nikad ne stiže na server. Browser od nje i korisničkog imena računa ključ (PBKDF2, 600.000 koraka, public/js/api.js),
 // a ovde se čuva samo HMAC tog ključa sa nasumičnom soli. Sporo računanje je u browseru jer besplatan Worker ima 10 ms procesora po zahtevu.
 
+// Za prijavu služi korisničko ime ili mejl (mejl se ne proverava i na njega se ništa ne šalje). Isto pravilo je u public/js/api.js.
+const NAME_RE = /^(?:[\p{L}\p{N}_.-]{3,24}|(?=.{6,100}$)[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
 const nameKey = (name) => name.normalize('NFC').toLowerCase();
 
 async function readAuth(request, fields) {
   const body = await readJson(request, MAX_AUTH_BYTES);
   if (!isPlainObject(body)) throw new HttpError(400, 'invalid');
   for (const f of fields) {
-    const ok = f === 'username' ? typeof body[f] === 'string' && /^[\p{L}\p{N}_.-]{3,24}$/u.test(body[f].normalize('NFC')) : /^[0-9a-f]{64}$/.test(String(body[f]));
+    const ok = f === 'username' ? typeof body[f] === 'string' && NAME_RE.test(body[f].normalize('NFC')) : /^[0-9a-f]{64}$/.test(String(body[f]));
     if (!ok) throw new HttpError(400, f === 'username' ? 'bad_username' : 'invalid');
   }
   return body;

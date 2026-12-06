@@ -3,6 +3,9 @@
 const TOKEN_KEY = 'cc_token';
 const USER_KEY = 'cc_user';
 
+// Korisničko ime ili mejl (isto pravilo kao na serveru, src/worker.js)
+export const NAME_RE = /^(?:[\p{L}\p{N}_.-]{3,24}|(?=.{6,100}$)[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)$/u;
+
 // Lozinka ne napušta uređaj: serveru se šalje samo ključ izračunat od nje i korisničkog imena (namerno sporo, protiv pogađanja).
 async function deriveKey(username, password) {
   const enc = new TextEncoder();
