@@ -140,6 +140,27 @@ npm run deploy
 
 Registracija je otvorena za svakoga ko ima adresu. Kada napraviš svoj nalog, možeš da je zatvoriš: u `wrangler.jsonc` promeni `SIGNUPS` u `"closed"` i ponovo objavi.
 
+### Prijava preko Google-a i GitHub-a (opciono)
+
+Dugme se pojavi na ekranu za prijavu čim se postave ključevi tog servisa. Oba su besplatna. `ADRESA` je adresa tvoje aplikacije, na primer `https://ciklus-chart.ciklus-chart.workers.dev`.
+
+| Servis | Gde se prave ključevi | Adresa za povratak (redirect / callback URL) |
+|---|---|---|
+| Google | https://console.cloud.google.com/auth/clients (tip „Web application“; u delu Audience izaberi External, pa „Publish app“) | `ADRESA/api/auth/google/callback` |
+| GitHub | https://github.com/settings/applications/new | `ADRESA/api/auth/github/callback` |
+
+Svaka komanda pita za vrednost. Ključevi se čuvaju kao tajne na Cloudflare-u i ne idu u kod:
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_ID
+```
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+```
+
+Za GitHub su imena `GITHUB_CLIENT_ID` i `GITHUB_CLIENT_SECRET`. Nalog preko Google-a ili GitHub-a je poseban nalog: ne spaja se sa nalogom koji ima isti mejl i lozinku, jer taj mejl nije proveren.
+
 ### Pokretanje na računaru
 
 Potreban je Node.js 22.12 ili noviji.
@@ -165,6 +186,7 @@ Aplikacija je na http://localhost:8787. Lokalna baza se pravi sama, u fascikli `
 ### Kako su zaštićeni nalozi
 
 - Lozinka ne stiže na server. Browser od nje računa ključ (PBKDF2, 600.000 koraka), a u bazi je samo HMAC tog ključa sa nasumičnom soli.
+- Kod prijave preko Google-a ili GitHub-a čuvaju se samo ID korisnika i mejl (Google) ili korisničko ime (GitHub). Njihova lozinka nikad ne stiže do aplikacije.
 - Prijava je nasumičan token. U bazi je njegov SHA-256 i važi godinu dana. Promena lozinke odjavljuje ostale uređaje.
 - Svaki upit nad podacima ide preko naloga iz prijave, pa niko ne može da pročita ili izmeni tuđe crteže.
 - Broj prijava, registracija i upisa je ograničen, kao i veličina sačuvanih crteža (500 KB po simbolu).
@@ -213,6 +235,8 @@ Cene pripadaju svojim izvorima i služe samo za lični prikaz. Aplikacija je ala
 **Daily S&P 500 (optional):** the data is copyrighted, so everyone uses their own free key from https://fredaccount.stlouisfed.org. Enter it in Settings → Data. Without a key, S&P 500 shows monthly data only (since 1871).
 
 **Host your own copy:** use the "Deploy to Cloudflare" button above, or `npm install`, `npx wrangler login` and `npm run deploy`. The database is created automatically. To close sign-ups, set `SIGNUPS` to `"closed"` in `wrangler.jsonc`.
+
+**Google and GitHub sign-in (optional):** create an OAuth client, use `/api/auth/google/callback` or `/api/auth/github/callback` on your address as the redirect URL, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or `GITHUB_…`) with `npx wrangler secret put`. The button appears once both are set.
 
 **Run locally** (Node.js 22.12+): `npm install`, `npm run dev`, then open http://localhost:8787.
 

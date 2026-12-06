@@ -1121,6 +1121,55 @@ textarea.input.ta {
   color: var(--text);
 }
 
+.ext-login {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.or-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.or-line::before,
+.or-line::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.ext-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ext-btn:hover {
+  background: var(--hover);
+}
+
+.ext-btn:disabled {
+  opacity: 0.6;
+}
+
+.ext-icon {
+  display: flex;
+}
+
 .link-btn {
   border: 0;
   background: none;

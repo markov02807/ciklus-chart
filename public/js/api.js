@@ -55,7 +55,26 @@ export class Api {
 
   // mode: 'login' ili 'register'
   async signIn(mode, username, password) {
-    const r = await this.request('POST', '/api/' + mode, { username, key: await deriveKey(username, password) });
+    this.remember(await this.request('POST', '/api/' + mode, { username, key: await deriveKey(username, password) }));
+  }
+
+  // Prijava preko Google-a ili GitHub-a: odlazi na njihovu stranicu, a po povratku finishExternal() preuzima prijavu
+  async externalProviders() {
+    return (await this.request('GET', '/api/auth/providers')).providers;
+  }
+  async startExternal(id) {
+    location.assign((await this.request('POST', '/api/auth/' + id)).url);
+  }
+  async finishExternal() {
+    this.remember(await this.request('POST', '/api/auth/finish'));
+  }
+
+  // Nalozi preko Google-a i GitHub-a nemaju lozinku. Ime im je npr. „ana@gmail.com (Google)“, što kao obično ime nije dozvoljeno.
+  get hasPassword() {
+    return NAME_RE.test(this.username);
+  }
+
+  remember(r) {
     this.token = r.token;
     this.username = r.username;
     localStorage.setItem(TOKEN_KEY, r.token);
@@ -82,7 +101,7 @@ export class Api {
   }
 
   async deleteAccount(password) {
-    await this.request('POST', '/api/account/delete', { key: await deriveKey(this.username, password) });
+    await this.request('POST', '/api/account/delete', this.hasPassword ? { key: await deriveKey(this.username, password) } : {});
     this.forget();
   }
 

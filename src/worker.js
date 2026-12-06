@@ -36,10 +36,17 @@ class HttpError extends Error {
 
 async function handleApi(request, env, url) {
   const route = request.method + ' ' + url.pathname;
+  if (route === 'GET /api/auth/providers') return json({ providers: Object.keys(PROVIDERS).filter((id) => credentials(env, id)) });
   await ensureTables(env);
 
   if (route === 'POST /api/register') return register(request, env);
   if (route === 'POST /api/login') return login(request, env);
+  if (route === 'POST /api/auth/finish') return finishExternal(request, env, url);
+  const ext = /^\/api\/auth\/([a-z]+)(\/callback)?$/.exec(url.pathname);
+  if (ext && Object.hasOwn(PROVIDERS, ext[1])) {
+    if (!ext[2] && request.method === 'POST') return startExternal(request, env, url, ext[1]);
+    if (ext[2] && request.method === 'GET') return externalCallback(request, env, url, ext[1]);
+  }
 
   const session = await requireSession(request, env);
   const userId = session.user_id;
@@ -96,22 +103,25 @@ async function readAuth(request, fields) {
   return body;
 }
 
-async function register(request, env) {
-  const ip = clientIp(request);
-  await limit(env.AUTH_LIMIT, 'r' + ip);
-  if (env.SIGNUPS === 'closed') throw new HttpError(403, 'signups_closed');
-  const { username, key } = await readAuth(request, ['username', 'key']);
-  if (await env.DB.prepare('SELECT 1 FROM users WHERE name_key = ?1').bind(nameKey(username)).first()) throw new HttpError(409, 'username_taken');
-
-  const now = Date.now();
+// Broji nove naloge po IP adresi i danu
+async function countSignup(request, env, now) {
   const day = Math.floor(now / 86400e3);
-  const ipHash = await sha256(day + '|' + ip);
+  const ipHash = await sha256(day + '|' + clientIp(request));
   const [, used] = await env.DB.batch([
     env.DB.prepare('DELETE FROM signups WHERE day < ?1').bind(day),
     env.DB.prepare('INSERT INTO signups (day, ip_hash, n) VALUES (?1, ?2, 1) ON CONFLICT (day, ip_hash) DO UPDATE SET n = n + 1 RETURNING n').bind(day, ipHash),
   ]);
   if (used.results[0].n > MAX_SIGNUPS_PER_DAY) throw new HttpError(429, 'too_many');
+}
 
+async function register(request, env) {
+  await limit(env.AUTH_LIMIT, 'r' + clientIp(request));
+  if (env.SIGNUPS === 'closed') throw new HttpError(403, 'signups_closed');
+  const { username, key } = await readAuth(request, ['username', 'key']);
+  if (await env.DB.prepare('SELECT 1 FROM users WHERE name_key = ?1').bind(nameKey(username)).first()) throw new HttpError(409, 'username_taken');
+
+  const now = Date.now();
+  await countSignup(request, env, now);
   const salt = randomHex(16);
   const row = await env.DB.prepare(
     'INSERT INTO users (name_key, username, salt, verifier, created_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (name_key) DO NOTHING RETURNING id'
@@ -141,7 +151,7 @@ async function logout(env, session) {
 async function confirmPassword(env, session, key) {
   await limit(env.AUTH_LIMIT, 'p' + session.user_id);
   const user = await env.DB.prepare('SELECT salt, verifier FROM users WHERE id = ?1').bind(session.user_id).first();
-  if (!user || !safeEqual(await hmac(user.salt, key), user.verifier)) throw new HttpError(403, 'wrong_password');
+  if (!user || !user.verifier || !safeEqual(await hmac(user.salt, key), user.verifier)) throw new HttpError(403, 'wrong_password');
 }
 
 async function changePassword(request, env, session) {
@@ -156,14 +166,162 @@ async function changePassword(request, env, session) {
 }
 
 async function deleteAccount(request, env, session) {
-  const { key } = await readAuth(request, ['key']);
-  await confirmPassword(env, session, key);
+  // Nalozi preko Google-a i GitHub-a nemaju lozinku
+  if (session.has_password) {
+    const { key } = await readAuth(request, ['key']);
+    await confirmPassword(env, session, key);
+  }
   await env.DB.batch(
     ['DELETE FROM user_data WHERE user_id = ?1', 'DELETE FROM sessions WHERE user_id = ?1', 'DELETE FROM users WHERE id = ?1'].map((sql) =>
       env.DB.prepare(sql).bind(session.user_id)
     )
   );
   return json({ ok: true });
+}
+
+// ---------- Prijava preko Google-a i GitHub-a ----------
+// OAuth 2.0 sa PKCE. Servis radi tek kada su postavljene njegove tajne (npr. GOOGLE_CLIENT_ID i GOOGLE_CLIENT_SECRET, vidi README).
+// Nalog se vezuje za stalni ID korisnika kod servisa, nikad za mejl: mejlovi naloga sa lozinkom nisu provereni,
+// pa bi spajanje po mejlu omogućilo da neko unapred zauzme tuđi nalog.
+
+const PROVIDERS = {
+  google: {
+    label: 'Google',
+    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: 'https://oauth2.googleapis.com/token',
+    params: { scope: 'openid email', prompt: 'select_account' },
+    // id_token stiže direktno od Google-a preko HTTPS-a, pa potpis ne mora posebno da se proverava
+    async profile(tokens, clientId, nonce) {
+      const part = String(tokens.id_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (ch) => ch.charCodeAt(0))));
+      const ok = ['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) && c.aud === clientId && c.exp * 1000 > Date.now() && c.nonce === nonce;
+      if (!ok) throw new Error('id_token');
+      return { id: c.sub, name: c.email };
+    },
+  },
+  github: {
+    label: 'GitHub',
+    authorizeUrl: 'https://github.com/login/oauth/authorize',
+    tokenUrl: 'https://github.com/login/oauth/access_token',
+    params: { prompt: 'select_account' }, // bez scope-a: samo javni profil
+    async profile(tokens) {
+      const res = await fetch('https://api.github.com/user', {
+        headers: { authorization: 'Bearer ' + tokens.access_token, accept: 'application/vnd.github+json', 'user-agent': 'CiklusChart/1.0' },
+      });
+      if (!res.ok) throw new Error('github user ' + res.status);
+      const u = await res.json();
+      return { id: u.id, name: u.login };
+    },
+  },
+};
+
+function credentials(env, id) {
+  const clientId = (env[id.toUpperCase() + '_CLIENT_ID'] || '').trim();
+  const secret = (env[id.toUpperCase() + '_CLIENT_SECRET'] || '').trim();
+  return clientId && secret ? { clientId, secret } : null;
+}
+
+// Kolačići žive samo tokom prijave i nisu dostupni skriptama. Prefiks __Host- radi samo preko HTTPS-a (lokalno je HTTP).
+const cookieName = (url, name) => (url.protocol === 'https:' ? '__Host-' : '') + name;
+const setCookie = (url, name, value, maxAge, sameSite) =>
+  `${cookieName(url, name)}=${value}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}${url.protocol === 'https:' ? '; Secure' : ''}`;
+function getCookie(request, url, name) {
+  const prefix = cookieName(url, name) + '=';
+  const part = (request.headers.get('cookie') || '').split(/;\s*/).find((c) => c.startsWith(prefix));
+  return part ? part.slice(prefix.length) : '';
+}
+
+const callbackUrl = (url, id) => `${url.origin}/api/auth/${id}/callback`;
+
+// 1. Aplikacija traži adresu za prijavu (POST, da tuđ link ne može da pokrene prijavu umesto korisnika)
+async function startExternal(request, env, url, id) {
+  await limit(env.AUTH_LIMIT, 'o' + clientIp(request));
+  const cred = credentials(env, id);
+  if (!cred) throw new HttpError(404, 'not_found');
+  const [state, verifier, nonce] = [randomHex(32), randomHex(32), randomHex(16)];
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(verifier)));
+  const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const target = new URL(PROVIDERS[id].authorizeUrl);
+  target.search = new URLSearchParams({
+    ...PROVIDERS[id].params,
+    client_id: cred.clientId,
+    redirect_uri: callbackUrl(url, id),
+    response_type: 'code',
+    state,
+    nonce,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+  });
+  const res = json({ url: target.href });
+  res.headers.append('set-cookie', setCookie(url, 'cc_oauth', [id, state, verifier, nonce].join('.'), 600, 'Lax'));
+  return res;
+}
+
+// 2. Servis vraća korisnika ovde. Prijava se završava u aplikaciji (korak 3), da token ne bi bio u adresi.
+async function externalCallback(request, env, url, id) {
+  const back = (result, ...cookies) => {
+    const res = new Response(null, { status: 302, headers: { location: '/#auth=' + result, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    for (const c of [setCookie(url, 'cc_oauth', '', 0, 'Lax'), ...cookies]) res.headers.append('set-cookie', c);
+    return res;
+  };
+  try {
+    await limit(env.AUTH_LIMIT, 'c' + clientIp(request));
+    const cred = credentials(env, id);
+    const [forId, state, verifier, nonce] = getCookie(request, url, 'cc_oauth').split('.');
+    if (!cred || forId !== id || !state || !safeEqual(state, url.searchParams.get('state') || '')) return back('auth_failed');
+    if (url.searchParams.get('error') === 'access_denied') return back('cancelled');
+    const code = url.searchParams.get('code');
+    if (!code) return back('auth_failed');
+
+    const tokenRes = await fetch(PROVIDERS[id].tokenUrl, {
+      method: 'POST',
+      headers: { accept: 'application/json', 'user-agent': 'CiklusChart/1.0' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: cred.clientId,
+        client_secret: cred.secret,
+        redirect_uri: callbackUrl(url, id),
+        code_verifier: verifier,
+      }),
+    });
+    const tokens = await tokenRes.json();
+    if (!tokenRes.ok || tokens.error) throw new Error(`${id} token: ${tokens.error || tokenRes.status}`);
+    const profile = await PROVIDERS[id].profile(tokens, cred.clientId, nonce);
+    if (!/^[\w-]{1,255}$/.test(String(profile.id ?? '')) || !profile.name) throw new Error(id + ' profile');
+    const userId = await externalUser(request, env, id, profile);
+    return back('ok', setCookie(url, 'cc_ticket', await newSession(env, userId), 120, 'Strict'));
+  } catch (err) {
+    if (err instanceof HttpError) return back(err.code);
+    console.error(err);
+    return back('auth_failed');
+  }
+}
+
+async function externalUser(request, env, id, profile) {
+  // Dvotačka i razmak nisu dozvoljeni u običnim imenima, pa se ovi nalozi ne mogu pomešati sa nalozima sa lozinkom
+  const key = id + ':' + profile.id;
+  const find = () => env.DB.prepare('SELECT id FROM users WHERE name_key = ?1').bind(key).first();
+  const known = await find();
+  if (known) return known.id;
+  if (env.SIGNUPS === 'closed') throw new HttpError(403, 'signups_closed');
+  const now = Date.now();
+  await countSignup(request, env, now);
+  const row = await env.DB.prepare(
+    "INSERT INTO users (name_key, username, salt, verifier, created_at) VALUES (?1, ?2, '', '', ?3) ON CONFLICT (name_key) DO NOTHING RETURNING id"
+  )
+    .bind(key, `${profile.name} (${PROVIDERS[id].label})`, now)
+    .first();
+  return (row || (await find())).id;
+}
+
+// 3. Aplikacija preuzima token iz kolačića
+async function finishExternal(request, env, url) {
+  const token = getCookie(request, url, 'cc_ticket');
+  const session = await findSession(env, token);
+  const res = json({ token, username: session.username });
+  res.headers.append('set-cookie', setCookie(url, 'cc_ticket', '', 0, 'Strict'));
+  return res;
 }
 
 // ---------- Sesije ----------
@@ -183,12 +341,16 @@ async function newSession(env, userId) {
 
 async function requireSession(request, env) {
   const m = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') || '');
+  return findSession(env, m && m[1]);
+}
+
+async function findSession(env, token) {
   const session =
-    m &&
+    token &&
     (await env.DB.prepare(
-      'SELECT s.token_hash, s.user_id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2'
+      "SELECT s.token_hash, s.user_id, u.username, u.verifier <> '' AS has_password FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2"
     )
-      .bind(await sha256(m[1]), Date.now())
+      .bind(await sha256(token), Date.now())
       .first());
   if (!session) throw new HttpError(401, 'unauthorized');
   return session;

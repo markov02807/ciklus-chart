@@ -54,10 +54,24 @@ async function start() {
   window.addEventListener('online', () => store.flush());
 }
 
+async function boot() {
+  // Povratak sa Google-a ili GitHub-a: /#auth=ok ili /#auth=<greška>
+  const back = /^#auth=(\w+)$/.exec(location.hash);
+  let error = '';
+  if (back) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (back[1] === 'ok') {
+      await api.finishExternal().catch((err) => (error = err.status ? 'auth_failed' : 'network'));
+    } else if (back[1] !== 'cancelled') {
+      error = back[1];
+    }
+  }
+  if (api.hasToken) start();
+  else ui.showLogin(start, error);
+}
+
 if (!window.LightweightCharts) {
   document.getElementById('app').textContent = 'Lightweight Charts nije učitan.';
-} else if (api.hasToken) {
-  start();
 } else {
-  ui.showLogin(start);
+  boot();
 }
